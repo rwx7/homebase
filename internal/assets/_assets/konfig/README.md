@@ -1,0 +1,3 @@
+# konfig
+
+Used for testing

@@ -1,0 +1,509 @@
+{
+  "$schema": "https://stacklit.dev/schema/v1.json",
+  "version": "1",
+  "schema_version": 1,
+  "stacklit_version": "dev",
+  "merkle_hash": "5343b6d4408ad2cf3fcda205f9466a4f6890a87b8830dca1aee388319427c4e8",
+  "project": {
+    "name": "homebase",
+    "root": ".",
+    "type": "single"
+  },
+  "tech": {
+    "primary_language": "go",
+    "languages": {
+      "go": {
+        "files": 58,
+        "lines": 9790
+      },
+      "make": {
+        "files": 1,
+        "lines": 24
+      },
+      "shell": {
+        "files": 15,
+        "lines": 257
+      },
+      "toml": {
+        "files": 5,
+        "lines": 71
+      }
+    }
+  },
+  "structure": {
+    "entrypoints": [
+      "main.go"
+    ],
+    "total_files": 79,
+    "total_lines": 10142
+  },
+  "modules": {
+    "cmd": {
+      "purpose": "Application entrypoints",
+      "language": "go",
+      "files": 24,
+      "lines": 5356,
+      "file_list": [
+        "cmdApply.go",
+        "applyTOML.go",
+        "util.go",
+        "cli.go",
+        "cmdCrypt.go",
+        "_cmdTemplate.go",
+        "applyTOML_test.go",
+        "cmdAddTo.go",
+        "cmdAddTo_integration_test.go",
+        "cmdAddTo_test.go",
+        "cmdApply_test.go",
+        "cmdCrypt_test.go",
+        "cmdInfo.go",
+        "cmdInit.go",
+        "cmdInit_test.go",
+        "cmdModules.go",
+        "cmdModules_test.go",
+        "cmdSet.go",
+        "cmdTemplatize.go",
+        "cmdTidy.go",
+        "cmdTidy_test.go",
+        "main_test.go",
+        "templates_bash_test.go",
+        "util_test.go"
+      ],
+      "exports": [
+        "ErrNoModulesFound",
+        "type Message",
+        "type ModuleScript",
+        "type ModuleGroup",
+        "type ExcludedRow",
+        "type TemplateParam",
+        "Symlink(src string, dest string) error",
+        "Backup(dest string) error",
+        "RunApplyProfile(cfg *config.Configuration, scriptFilename string, extraFDs ...*o",
+        "RunShellStringInteractive(cfg *config.Configuration, script string) error"
+      ],
+      "type_defs": {
+        "ExcludedRow": "Name string, Reason string",
+        "Message": "Name string, Wd string, Args []string",
+        "ModuleFileInfo": "Name string, Dir string, RestPath string, AbsPath string",
+        "ModuleGroup": "Modules []*ModuleScript, Description string",
+        "ModuleScript": "Name string, Enabled bool, DisabledReason string, ExplicitApply bool, Script string, Shells []string, Excluded bool",
+        "TemplateParam": "ModuleGroups []*ModuleGroup, EnvScripts []string, Shells []string, Excluded []ExcludedRow, DefaultFilePriority int, HomebaseVar string, RepoDir string, GeneratedDir string"
+      },
+      "depends_on": [
+        "internal/assets",
+        "pkg/config",
+        "pkg/core",
+        "pkg/cypher",
+        "pkg/envmap",
+        "pkg/status",
+        "pkg/util"
+      ],
+      "depended_by": [
+        "root"
+      ],
+      "activity": "low"
+    },
+    "internal/assets": {
+      "purpose": "Static assets",
+      "language": "go",
+      "files": 1,
+      "lines": 37,
+      "file_list": [
+        "embed.go"
+      ],
+      "exports": [
+        "GetEmbeddedFS() embed.FS",
+        "Resolve(path string) string",
+        "ReadFile(path string) ([]byte, error)"
+      ],
+      "depends_on": [
+        "internal/envvars"
+      ],
+      "depended_by": [
+        "cmd",
+        "pkg/config"
+      ],
+      "activity": "low"
+    },
+    "internal/assets/_assets/shell_templates": {
+      "purpose": "Shell Templates",
+      "language": "shell",
+      "files": 10,
+      "lines": 107,
+      "file_list": [
+        "shell.toml",
+        "shell.toml",
+        "apply.sh",
+        "completion.bash",
+        "completion.zsh",
+        "config.zsh",
+        "enabled.sh",
+        "enabled.sh",
+        "env.sh",
+        "env.sh"
+      ],
+      "exports": [
+        "load_profile",
+        "apply_profile",
+        "apply_file_format",
+        "exec_file_format",
+        "exec_string_format",
+        "prefix",
+        "[module_templates]"
+      ],
+      "activity": "low"
+    },
+    "internal/assets/_assets/skeletons": {
+      "purpose": "Skeletons",
+      "language": "shell",
+      "files": 9,
+      "lines": 171,
+      "file_list": [
+        "homebase.toml",
+        "dotshell.toml",
+        "apply.toml",
+        "_config.bash",
+        "apply.sh",
+        "apply.zsh",
+        "completion.zsh",
+        "config.zsh",
+        "config.zsh"
+      ],
+      "exports": [
+        "shells",
+        "shell_templates_dir",
+        "[template_renderers]",
+        "version",
+        "[link]"
+      ],
+      "activity": "low"
+    },
+    "internal/envvars": {
+      "purpose": "Envvars",
+      "language": "go",
+      "files": 1,
+      "lines": 29,
+      "file_list": [
+        "homebase.go"
+      ],
+      "exports": [
+        "HOMEBASE_VAR",
+        "RepoDir"
+      ],
+      "depends_on": [
+        "pkg/util"
+      ],
+      "depended_by": [
+        "internal/assets",
+        "pkg/config"
+      ],
+      "activity": "low"
+    },
+    "pkg/config": {
+      "purpose": "Configuration management",
+      "language": "go",
+      "files": 16,
+      "lines": 3367,
+      "file_list": [
+        "shellTOML.go",
+        "config.go",
+        "profile.go",
+        "homebaseTOML.go",
+        "applyTOML.go",
+        "scope.go",
+        "shells.go",
+        "applyTOML_test.go",
+        "config_multi_shell_test.go",
+        "config_shell_selection_test.go",
+        "homebaseTOML_test.go",
+        "main_test.go",
+        "profile_test.go",
+        "scope_test.go",
+        "shellTOML_test.go",
+        "shells_test.go"
+      ],
+      "exports": [
+        "type ModuleTemplates",
+        "type ShellTOML",
+        "NewShellTOML(shellDir string) (*ShellTOML, error)",
+        "Resolve(path string) string",
+        "Dir() string",
+        "Prefixed(base string) string",
+        "GetModuleApplyPath() string",
+        "GetModuleApplyBase() string",
+        "GetModuleApplyTOMLBase() string",
+        "GetModuleConfigPath() string"
+      ],
+      "type_defs": {
+        "ApplyTOML": "Version string, ExplicitApply bool, Enabled *bool, EnabledScript string, DeclaredShells []string, Priority map[string]int, Renders map[string]any, Copies map[string]any, Links map[string]any",
+        "Configuration": "HomebaseTOML *HomebaseTOML, ShellTOML *ShellTOML, Profile *Profile, HomebaseVar string, TemplatesDir string, RepoDir string, RunShell string, HomeDir string, DEBUG bool, IPCFD *os.File, IPCW *os.Fi...",
+        "HomebaseTOML": "Version string, ShellTemplatesDir string, Shells []string, DefaultShell string, FollowSymlinks bool, Secret string, DiffCommand string, TemplatizeExt string, TemplateRenderers map[string]string, Ge...",
+        "Module": "ApplyTOML *ApplyTOML, Name string, Enabled bool, Shells []string, Excluded bool, DisabledReason string, Path string, ScriptShadowed bool, Scripts Scripts",
+        "ModuleTemplates": "Apply string, Completion string, Config string, Env string, EnabledScript string",
+        "Profile": "Modules []*Module, RepoDir string, UnknownShells []string",
+        "RoleScript": "Enabled bool, DisabledReason string, ExplicitApply bool, Shells []string, Excluded bool",
+        "Script": "Module string, Name string, Path string, Priority int",
+        "Scripts": "Apply []Script, Env []Script, Config []Script, Completion []Script",
+        "ShellScope": "Names []string, Known []string"
+      },
+      "depends_on": [
+        "internal/assets",
+        "internal/envvars",
+        "pkg/cypher",
+        "pkg/util"
+      ],
+      "depended_by": [
+        "cmd"
+      ],
+      "activity": "low"
+    },
+    "pkg/core": {
+      "purpose": "Core",
+      "language": "go",
+      "files": 3,
+      "lines": 132,
+      "file_list": [
+        "terminalHandler.go",
+        "is.go",
+        "slog.go"
+      ],
+      "exports": [
+        "type PrettyHandlerOptions",
+        "type TerminalHandler",
+        "Handle(ctx context.Context, r slog.Record) error",
+        "NewTerminalHandler(out io.Writer, opts PrettyHandlerOptions) *TerminalHandler",
+        "IsDevelopment() bool",
+        "InitSlog()"
+      ],
+      "type_defs": {
+        "PrettyHandlerOptions": "SlogOpts slog.HandlerOptions"
+      },
+      "depended_by": [
+        "cmd"
+      ],
+      "activity": "low"
+    },
+    "pkg/cypher": {
+      "purpose": "Cypher",
+      "language": "go",
+      "files": 1,
+      "lines": 52,
+      "file_list": [
+        "cypher.go"
+      ],
+      "exports": [
+        "EncryptByPassphrase(passphrase string, in io.Reader, out io.Writer) error",
+        "DecryptByPassphrase(passphrase string, in io.Reader, out io.Writer) error",
+        "EncryptExt"
+      ],
+      "depended_by": [
+        "cmd",
+        "pkg/config"
+      ],
+      "activity": "low"
+    },
+    "pkg/datastructs": {
+      "purpose": "Datastructs",
+      "language": "go",
+      "files": 1,
+      "lines": 38,
+      "file_list": [
+        "queue.go"
+      ],
+      "exports": [
+        "type AtomicQueue",
+        "NewAtomicQueue() *any",
+        "Enqueue(item T)",
+        "Dequeue() T",
+        "IsEmpty() bool"
+      ],
+      "activity": "low"
+    },
+    "pkg/envmap": {
+      "purpose": "Envmap",
+      "language": "go",
+      "files": 1,
+      "lines": 34,
+      "file_list": [
+        "map.go"
+      ],
+      "exports": [
+        "type EnvMap",
+        "ToEnv() []string",
+        "FromEnviron() EnvMap"
+      ],
+      "depended_by": [
+        "cmd"
+      ],
+      "activity": "low"
+    },
+    "pkg/status": {
+      "purpose": "Status",
+      "language": "go",
+      "files": 1,
+      "lines": 28,
+      "file_list": [
+        "funcs.go"
+      ],
+      "exports": [
+        "SetDebug(v bool)",
+        "Debugf(format string, args ...any)",
+        "Error(message string)",
+        "Warn(message string)"
+      ],
+      "depended_by": [
+        "cmd"
+      ],
+      "activity": "low"
+    },
+    "pkg/util": {
+      "purpose": "Util",
+      "language": "go",
+      "files": 8,
+      "lines": 582,
+      "file_list": [
+        "file.go",
+        "filepath.go",
+        "link.go",
+        "copy.go",
+        "prompt.go",
+        "rand.go",
+        "formats.go",
+        "init.go"
+      ],
+      "exports": [
+        "Exists(path string) bool",
+        "NotExists(path string) bool",
+        "ExistsFile(path string) bool",
+        "ExistsDir(path string) bool",
+        "IsDir(path string) bool",
+        "Untildify(path string) string",
+        "Tildify(p string) string",
+        "BaseNoExt(path string) string",
+        "AbsPath(path string) (string, error)",
+        "InsertOSName(path string) string"
+      ],
+      "type_defs": {
+        "SrcDest": "Src string, Dest string"
+      },
+      "depended_by": [
+        "cmd",
+        "internal/envvars",
+        "pkg/config"
+      ],
+      "activity": "low"
+    },
+    "root": {
+      "purpose": "Root package",
+      "language": "go",
+      "files": 3,
+      "lines": 209,
+      "file_list": [
+        "Runtfile.sh",
+        "Makefile",
+        "main.go"
+      ],
+      "exports": [
+        "run-dev()",
+        "run()",
+        "install()",
+        "install",
+        "install-upx"
+      ],
+      "depends_on": [
+        "cmd"
+      ],
+      "activity": "low"
+    }
+  },
+  "dependencies": {
+    "edges": [
+      [
+        "cmd",
+        "internal/assets"
+      ],
+      [
+        "cmd",
+        "pkg/config"
+      ],
+      [
+        "cmd",
+        "pkg/core"
+      ],
+      [
+        "cmd",
+        "pkg/cypher"
+      ],
+      [
+        "cmd",
+        "pkg/envmap"
+      ],
+      [
+        "cmd",
+        "pkg/status"
+      ],
+      [
+        "cmd",
+        "pkg/util"
+      ],
+      [
+        "internal/assets",
+        "internal/envvars"
+      ],
+      [
+        "internal/envvars",
+        "pkg/util"
+      ],
+      [
+        "pkg/config",
+        "internal/assets"
+      ],
+      [
+        "pkg/config",
+        "internal/envvars"
+      ],
+      [
+        "pkg/config",
+        "pkg/cypher"
+      ],
+      [
+        "pkg/config",
+        "pkg/util"
+      ],
+      [
+        "root",
+        "cmd"
+      ]
+    ],
+    "entrypoints": [
+      "main.go"
+    ],
+    "most_depended": [
+      "pkg/util",
+      "internal/assets",
+      "internal/envvars",
+      "pkg/cypher",
+      "cmd",
+      "pkg/config",
+      "pkg/core",
+      "pkg/envmap",
+      "pkg/status",
+      "internal/assets/_assets/shell_templates"
+    ],
+    "isolated": [
+      "internal/assets/_assets/shell_templates",
+      "internal/assets/_assets/skeletons",
+      "pkg/datastructs"
+    ]
+  },
+  "git": {},
+  "hints": {
+    "add_feature": "Start from entrypoint main.go",
+    "test_command": "go test ./...",
+    "env_vars": [
+      "HOMEBASE_VAR",
+      "RUN_ENV"
+    ]
+  },
+  "architecture": {}
+}

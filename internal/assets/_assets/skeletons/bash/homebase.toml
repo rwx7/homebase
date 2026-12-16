@@ -1,0 +1,13 @@
+# shells to generate loaders for, in priority order: the first entry is the
+# primary shell, the one whose modules `homebase apply` runs
+shells = ["bash"]
+
+# use the templates built into the homebase binary instead of a template dir in
+# this repo ("@" means embedded). Point it at ".homebase/bash" once you want to
+# edit the loader and module scaffolds yourself.
+shell_templates_dir = "@shell_templates/bash"
+
+# external template renderer; {{SOURCE}} and {{TARGET}} are replaced with the
+# absolute paths of the template and its render target.
+[template_renderers]
+".j2" = "walrus render --trust-path $HB_REPO_DIR {{TARGET}}={{SOURCE}}"

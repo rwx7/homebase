@@ -1,0 +1,10 @@
+#!/usr/bin/env zsh
+#
+# zshrc_wrapper - Wrapper for real .zshrc. 3rd party installers like to inject
+# code directly into zshrc. Isolate their modifications to this wrapper instead
+# of real .zshrc.
+
+# maintained zshrc
+source "$DOTFILES/zsh/config/zshrc"
+
+#----- 3rd party installers usually append code at end of this file -----

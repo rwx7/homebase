@@ -1,0 +1,5 @@
+{% set meta = "$HB_GENERATED_DIR/homebase_meta.json" | x_parse -%}
+#!/usr/bin/env bash
+#
+# config.sh - Configuration for this module.
+cd $DOTFILES/{{ meta.module }}

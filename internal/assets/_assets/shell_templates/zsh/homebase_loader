@@ -1,0 +1,27 @@
+#!/usr/bin/env zsh
+# Source this into yyour .zshrc or equivalent
+
+[ -z "$DOTFILES" ] && {
+    echo '$DOTFILES must be set in .zshenv'
+    return 1
+}
+
+if [[ $OSTYPE == darwin* ]]; then
+	source $DOTFILES/.generated/load_profile_darwin.zsh
+else
+	source $DOTFILES/.generated/load_profile_linux.zsh
+fi
+
+
+# 1. Enable extended globbing for the negation (^) operator
+setopt local_options extended_glob
+
+# 2. Define the path
+local func_dir="$DOTFILES/funcs/zfuncs"
+
+# 3. Add to fpath and autoload
+if [[ -d "$func_dir" ]]; then
+    fpath=("$func_dir" $fpath)
+    # The 'N' flag handles the "no matches" error gracefully
+    autoload -Uz "$func_dir"/^.*(N.:t)
+fi

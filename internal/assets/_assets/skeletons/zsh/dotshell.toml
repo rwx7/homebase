@@ -1,0 +1,4 @@
+version = "0"
+
+# "@" prefix specifies embedded dir in dotshell binary instead of local dir
+shell_templates_dir = "@shell_templates/zsh"

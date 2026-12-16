@@ -1,0 +1,43 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Launch Package",
+      "type": "go",
+      "request": "launch",
+      "mode": "auto",
+      "program": "main.go",
+      "env": {
+        "HOMEBASE_VAR": "DOTFILES",
+        "DOTFILES": "${workspaceFolder}/../dotfiles"
+      },
+	  // homebase calls itself, so it must be up-to-date
+	  //"preLaunchTask": "make",
+
+	// "cwd": "${workspaceFolder}/../../../dotshell/zsh",
+      // "args": ["add-to", "marko", "--scripts", "all"]
+      //"args": ["init", "hyp"]
+      //"args": ["apply"]
+      //"args": ["apply", "niri"]
+      //"args": ["color", "FF000080"]
+      "args": ["apply", "foot"]
+      //"args": ["apply-toml", "bin"]
+      //"args": ["set", "passphrase"]
+      // "args": [
+      //   "render",
+      //   "../dotfiles/acme/my.tmpl"
+      //   "-d",
+      //   "arg={name: foo}",
+      //   "-d",
+      //   "pet=stitch",
+      //   "../dotfiles/colorscheme.json"
+      // ]
+      // "args": [
+      //   "schemes",
+      //   "import",
+      //   "${workspaceFolder}/../schemes/base16/github.yaml"
+      // ]
+      //"args": ["schemes", "rebuild"]
+    }
+  ]
+}

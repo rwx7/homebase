@@ -1,0 +1,24 @@
+# script to load all modules into shell
+load_profile = "load_profile.zsh.j2"
+# script to apply all modules
+apply_profile = "apply_profile.sh.j2"
+# dialect used to run apply scripts (independent of the load shell)
+apply_file_format = "/usr/bin/env bash %s"
+# command to execute a script file (printf format)
+exec_file_format = "/usr/bin/env zsh %s"
+# command to execute a string
+exec_string_format = "/usr/bin/env zsh -c %s"
+# to differentiate homebase scripts from regular module files
+prefix = "_"
+
+[module_templates]
+# static script, copied verbatim
+apply = "apply.sh=module/apply.sh"
+# static script, copied verbatim
+completion = "completion.zsh=module/completion.zsh"
+# script to load current module
+config = "config.zsh=module/config.zsh"
+# script to export environment variables like PATH
+env = "env.sh=module/env.sh"
+# scaffolded enable check; the module runs when it exits 0
+enabled_script = "enabled.sh=module/enabled.sh"

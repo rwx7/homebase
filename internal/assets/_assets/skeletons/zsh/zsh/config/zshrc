@@ -1,0 +1,119 @@
+#!/usr/bin/env zsh
+
+# BEGIN_PROFILING {{{
+# set PROFILE_STARTUP to view what is slowing down zsh startup
+PROFILE_STARTUP=false
+
+if $PROFILE_STARTUP; then
+	zmodload zsh/datetime
+	setopt PROMPT_SUBST
+	PS4='+$EPOCHREALTIME %N:%i> '
+
+	logfile=$(mktemp zsh_profile.XXXXXXXX)
+	echo "zshrc PROFILING ENABLED"
+	echo
+	echo "To see time consuming operations"
+	echo "    sort_timings.zsh $logfile | head"
+	echo
+	echo "To see total startup time"
+	echo "    time /bin/zsh -i -c exit"
+	exec 3>&2 2>$logfile
+
+	setopt XTRACE
+fi
+# }}} /BEGIN_PROFILING
+
+alias zprofile='ZPROF_ENABLE=1 zsh'
+alias zbench='for i in $(seq 1 10); do; time zsh -i -c exit; done'
+if [[ $ZPROF_ENABLE -gt 0 ]] ; then
+	zmodload zsh/zprof
+	echo 'run `zprof` to profile...'
+fi
+
+# Enable Powerlevel10k instant prompt. Should stay close to the top of ~/.zshrc.
+# Initialization code that may require console input (password prompts, [y/n]
+# confirmations, etc.).
+if [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]; then
+	source "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh"
+fi
+
+# shortcut to this dotfiles path is $DOTFILES
+export DOTFILES="${DOTFILES:-$HOME/.dotshell}"
+
+# your project folder that we can `c [tab]` to
+export PROJECTS="$HOME/projects"
+
+# your default editor
+export EDITOR='vim'
+export VEDITOR='code'
+
+# some apps cannot launch vim when it is aliased
+# to nvim
+if command -v nvim &> /dev/null; then
+	export EDITOR='nvim'
+fi
+
+# all of our zsh files
+typeset -U config_files_all
+config_files_all=($DOTFILES_MODULES/*/*.zsh)
+
+typeset -U config_files
+# homebase decides which modules load (enabled / enabled_script in each
+# module's _apply.toml), so a hand-written loop must not guess on its own.
+declare -a config_files
+for file in ${config_files_all}; do
+	config_files+=("$file")
+done
+
+# load path files
+typeset -U path
+[ -f ~/.managed_path ] && source ~/.managed_path
+for file in ${(M)config_files:#*/path.zsh}; do
+		source "$file"
+done
+
+source $DOTFILES_MODULES/antidote/_config.zsh
+
+# load everything but the path and completion files
+[ -f ~/.managed_config ] && source ~/.managed_config
+for file in ${${config_files:#*/path.zsh}:#*/completion.zsh}; do
+		# dir="${file%/*}"
+		# filename="${file##*/}"
+		# (cd "$dir" &&
+		# 	source "$filename")
+		source "$file"
+done
+
+[ -f "$DOTFILES/.local.zsh" ] && source "$DOTFILES/.local.zsh"
+
+# debounce cache building
+autoload -Uz compinit
+typeset -i updated_at=$(date +'%j' -r ~/.zcompdump 2>/dev/null || stat -f '%Sm' -t '%j' ~/.zcompdump 2>/dev/null)
+if [ $(date +'%j') != $updated_at ]; then
+	compinit -i
+else
+	compinit -C -i
+fi
+
+# load every completion after autocomplete loads
+[ -f ~/.managed_completion_zsh ] && source ~/.managed_completion_zsh
+for file in ${(M)config_files:#*/completion.zsh}; do
+		source "$file"
+done
+
+unset config_files updated_at
+unset dirn
+
+# use .localrc for SUPER SECRET CRAP that you don't
+# want in your public, versioned repo.
+# shellcheck disable=SC1090
+[ -f ~/.localrc ] && . ~/.localrc
+
+# END_PROFILING {{{
+if $PROFILE_STARTUP; then
+	unsetopt XTRACE
+	exec 2>&3 3>&-
+fi
+# }}} /END_PROFILING
+
+# vim: set foldmarker={{{,}}} foldlevel=0 foldmethod=marker ft=zsh :

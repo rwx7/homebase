@@ -1,0 +1,27 @@
+# script to load the profile into the shell
+load_profile = "load_profile.bash.j2"
+# script to apply all modules. Shared with zsh on purpose: both dialects run
+# module apply scripts with /usr/bin/env bash, so a second body is a second
+# place to fix the loader shim, the kv store and HB_MODE.
+apply_profile = "../zsh/apply_profile.sh.j2"
+# dialect used to run apply scripts (independent of the load shell)
+apply_file_format = "/usr/bin/env bash %s"
+# command to execute a script file (printf format)
+exec_file_format = "/usr/bin/env bash %s"
+# command to execute a string
+exec_string_format = "/usr/bin/env bash -c %s"
+# to differentiate homebase scripts from regular module files
+prefix = "_"
+
+[module_templates]
+# static script, copied verbatim, and shared with zsh for the same reason as
+# apply_profile above; the output name stays _apply.sh either way
+apply = "apply.sh=../zsh/module/apply.sh"
+# script to export environment variables like PATH
+env = "env.sh=../zsh/module/env.sh"
+# rendered via the configured .j2 renderer (substitutes the module name)
+config = "config.bash=module/config.bash.j2"
+# static script, copied verbatim
+completion = "completion.bash=module/completion.bash"
+# scaffolded enable check; the module runs when it exits 0
+enabled_script = "enabled.sh=../zsh/module/enabled.sh"

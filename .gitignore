@@ -1,0 +1,5 @@
+node_modules
+/homebase
+/codegraph/
+/.homebase.lock
+/dist/

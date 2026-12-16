@@ -1,0 +1,12 @@
+#!/usr/bin/env zsh
+#
+# zshenv_wrapper - 3rd party installers sometimes
+# inject code directly into .zshenv. Isolate their modifications to this wrapper
+# instead of real .zshenv.
+
+export DOTFILES="$HOME/.dotshell"
+
+# maintained zshenv
+source "$DOTFILES/zsh/config/zshenv"
+
+#----- 3rd party installers usually append code at end of this file -----

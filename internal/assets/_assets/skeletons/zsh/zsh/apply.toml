@@ -1,0 +1,3 @@
+[link]
+"~/.zshrc" = "config/zshrc_wrapper"
+"~/.zshenv" = "config/zshenv_wrapper"

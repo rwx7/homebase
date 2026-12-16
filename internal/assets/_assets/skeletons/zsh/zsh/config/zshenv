@@ -1,0 +1,14 @@
+#!/usr/bin/env zsh
+#
+# https://www.zerotohero.dev/zshell-startup-files/
+# .zshenv → .zprofile → .zshrc → .zlogin → .zlogout
+
+export DOTFILES="${DOTFILES:-$HOME/.dotshell}"
+
+# XDG dirs
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
+
+# needed by nix and other utilities
+export LOCALE_ARCHIVE="${LOCALE_ARCHIVE:-/usr/lib/locale/locale-archive}"

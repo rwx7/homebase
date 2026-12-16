@@ -1,0 +1,47 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Install walrus (test dependency)
+        # rwx7/walrus is public: the release asset downloads anonymously, no
+        # token needed. Bump v0.1.0 on each walrus release.
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL \
+            -o "$HOME/.local/bin/walrus" \
+            https://github.com/rwx7/walrus/releases/download/v0.1.0/walrus
+          chmod +x "$HOME/.local/bin/walrus"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: go test ./...
+      - name: Build release archives
+        run: |
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+            os=${target%/*}
+            arch=${target#*/}
+            GOOS="$os" GOARCH="$arch" go build -trimpath -ldflags "-s -w" -o "dist/homebase-$os-$arch" .
+            tar -czf "dist/homebase-$os-$arch.tar.gz" -C dist "homebase-$os-$arch"
+            (cd dist && sha256sum "homebase-$os-$arch.tar.gz" > "homebase-$os-$arch.tar.gz.sha256")
+          done
+      - name: Create GitHub release
+        # Never runs under act: act sets ACT=true and leaks the host's
+        # GITHUB_TOKEN into the secrets context. On GitHub, ACT is unset and
+        # github.token is always present, so the release is created.
+        if: ${{ env.ACT != 'true' && github.token != '' }}
+        uses: softprops/action-gh-release@v3
+        with:
+          files: dist/*
+          generate_release_notes: true
