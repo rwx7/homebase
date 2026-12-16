@@ -1,11 +1,14 @@
 package cmd
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/rwx7/homebase/pkg/config"
@@ -197,4 +200,164 @@ func sortedKeys(m map[string]bool) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// applyRenames performs each rename, refusing to clobber: it errors when a
+// target path already exists.
+func applyRenames(renames []renamePlan) error {
+	for _, r := range renames {
+		if _, err := os.Stat(r.newPath); err == nil {
+			return fmt.Errorf("target already exists: %s", r.newPath)
+		}
+		if err := os.Rename(r.oldPath, r.newPath); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// renameTokens maps each renamed file's old base name to its new base name, for
+// use as content-reference tokens.
+func renameTokens(renames []renamePlan) map[string]string {
+	tokens := make(map[string]string, len(renames))
+	for _, r := range renames {
+		tokens[filepath.Base(r.oldPath)] = filepath.Base(r.newPath)
+	}
+	return tokens
+}
+
+// replaceTokensInModules replaces each token in every regular text file directly
+// inside a module dir. Tokens are applied longest-first and only where the
+// surrounding characters are not filename characters, so a renamed name is never
+// hit inside a longer one. Files containing a NUL byte are left untouched.
+func replaceTokensInModules(repoDir string, tokens map[string]string) error {
+	pairs := make([]tokenPair, 0, len(tokens))
+	for from, to := range tokens {
+		pairs = append(pairs, tokenPair{from, to})
+	}
+	sort.Slice(pairs, func(i, j int) bool { return len(pairs[i].from) > len(pairs[j].from) })
+
+	for _, module := range moduleDirs(repoDir) {
+		moduleDir := filepath.Join(repoDir, module)
+		entries, err := os.ReadDir(moduleDir)
+		if err != nil {
+			return err
+		}
+		for _, e := range entries {
+			if e.IsDir() {
+				continue
+			}
+			filePath := filepath.Join(moduleDir, e.Name())
+			info, err := os.Stat(filePath)
+			if err != nil {
+				return err
+			}
+			if !info.Mode().IsRegular() {
+				continue
+			}
+			data, err := os.ReadFile(filePath)
+			if err != nil {
+				return err
+			}
+			if bytes.IndexByte(data, 0) >= 0 {
+				continue // binary
+			}
+			text := string(data)
+			updated := text
+			for _, p := range pairs {
+				updated = replaceToken(updated, p.from, p.to)
+			}
+			if updated != text {
+				if err := os.WriteFile(filePath, []byte(updated), info.Mode()); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+type tokenPair struct{ from, to string }
+
+// replaceToken replaces every occurrence of from in text with to, but only where
+// the characters immediately before and after the match are not filename
+// characters ([A-Za-z0-9._-]) or are the start/end of the text.
+func replaceToken(text, from, to string) string {
+	if from == "" {
+		return text
+	}
+	var b strings.Builder
+	start := 0
+	for {
+		idx := strings.Index(text[start:], from)
+		if idx < 0 {
+			b.WriteString(text[start:])
+			break
+		}
+		matchStart := start + idx
+		matchEnd := matchStart + len(from)
+		leftOK := matchStart == 0 || !isFilenameChar(text[matchStart-1])
+		rightOK := matchEnd == len(text) || !isFilenameChar(text[matchEnd])
+		b.WriteString(text[start:matchStart])
+		if leftOK && rightOK {
+			b.WriteString(to)
+		} else {
+			b.WriteString(from)
+		}
+		start = matchEnd
+	}
+	return b.String()
+}
+
+func isFilenameChar(c byte) bool {
+	switch {
+	case c >= 'A' && c <= 'Z', c >= 'a' && c <= 'z', c >= '0' && c <= '9':
+		return true
+	case c == '.', c == '_', c == '-':
+		return true
+	}
+	return false
+}
+
+// updateShellPrefixes rewrites the prefix line in each on-disk shell.toml to
+// newPrefix, appending the key when absent. It edits textually so comments and
+// formatting survive.
+func updateShellPrefixes(dialects []*config.ShellTOML, newPrefix string) error {
+	for _, d := range dialects {
+		shellToml := filepath.Join(d.Dir(), "shell.toml")
+		data, err := os.ReadFile(shellToml)
+		if err != nil {
+			return err
+		}
+		updated := setPrefix(string(data), newPrefix)
+		if err := os.WriteFile(shellToml, []byte(updated), 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+var prefixLineRe = regexp.MustCompile(`^(\s*prefix\s*=\s*)"[^"]*"(.*)$`)
+
+// setPrefix replaces the value of the prefix line, or appends the key when no
+// such line exists. All other lines are preserved.
+func setPrefix(text, newPrefix string) string {
+	trailing := ""
+	body := text
+	if strings.HasSuffix(body, "\n") {
+		trailing = "\n"
+		body = body[:len(body)-1]
+	}
+	lines := strings.Split(body, "\n")
+	found := false
+	for i, line := range lines {
+		if sub := prefixLineRe.FindStringSubmatch(line); sub != nil {
+			lines[i] = sub[1] + strconv.Quote(newPrefix) + sub[2]
+			found = true
+		}
+	}
+	if !found {
+		lines = append(lines, "prefix = "+strconv.Quote(newPrefix))
+	}
+	return strings.Join(lines, "\n") + trailing
 }
