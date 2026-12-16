@@ -3,7 +3,9 @@ package cmd
 import (
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/rwx7/homebase/pkg/config"
@@ -71,4 +73,128 @@ func validateNewPrefix(newPrefix, currentPrefix string) error {
 		return fmt.Errorf("new prefix %q is the current prefix", newPrefix)
 	}
 	return nil
+}
+
+// renamePlan is one file rename: oldPath -> newPath.
+type renamePlan struct {
+	oldPath string
+	newPath string
+}
+
+// moduleDirs returns the immediate subdirectories of repoDir that discovery
+// treats as modules: names not starting with "_" or ".". Sorted for determinism.
+func moduleDirs(repoDir string) []string {
+	entries, err := os.ReadDir(repoDir)
+	if err != nil {
+		return nil
+	}
+	var dirs []string
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		if strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".") {
+			continue
+		}
+		dirs = append(dirs, name)
+	}
+	return dirs
+}
+
+// enumerateRenames lists every homebase-known file under every module that would
+// change from oldPrefix to newPrefix: role scripts matched per dialect, each
+// module's apply toml, and any enabled_script whose name carries the old prefix.
+// It mirrors discovery's matching rules without running enable checks.
+func enumerateRenames(repoDir string, dialects []*config.ShellTOML, oldPrefix, newPrefix string) ([]renamePlan, error) {
+	roleBases := sortedKeys(roleBaseSet(dialects))
+	tomlBases := sortedKeys(tomlBaseSet(dialects))
+
+	var renames []renamePlan
+	seen := map[string]bool{}
+	add := func(oldPath, newPath string) {
+		if seen[oldPath] {
+			return
+		}
+		seen[oldPath] = true
+		renames = append(renames, renamePlan{oldPath: oldPath, newPath: newPath})
+	}
+
+	for _, module := range moduleDirs(repoDir) {
+		moduleDir := filepath.Join(repoDir, module)
+		entries, err := os.ReadDir(moduleDir)
+		if err != nil {
+			return nil, err
+		}
+
+		for _, base := range roleBases {
+			ext := filepath.Ext(base)
+			pattern := strings.TrimSuffix(base, ext) + "*" + ext
+			for _, e := range entries {
+				name := e.Name()
+				ok, err := path.Match(pattern, name)
+				if err != nil {
+					return nil, err
+				}
+				if !ok || e.IsDir() || !strings.HasPrefix(name, oldPrefix) {
+					continue
+				}
+				add(filepath.Join(moduleDir, name), filepath.Join(moduleDir, newPrefix+name[len(oldPrefix):]))
+			}
+		}
+
+		for _, tomlBase := range tomlBases {
+			tomlPath := filepath.Join(moduleDir, tomlBase)
+			if _, err := os.Stat(tomlPath); err != nil {
+				continue
+			}
+			if strings.HasPrefix(tomlBase, oldPrefix) {
+				add(tomlPath, filepath.Join(moduleDir, newPrefix+tomlBase[len(oldPrefix):]))
+			}
+			at, err := config.NewApplyTOML(tomlPath)
+			if err != nil {
+				return nil, err
+			}
+			if es := at.EnabledScript; es != "" && strings.HasPrefix(es, oldPrefix) {
+				esPath := filepath.Join(moduleDir, es)
+				if info, err := os.Stat(esPath); err == nil && !info.IsDir() {
+					add(esPath, filepath.Join(moduleDir, newPrefix+es[len(oldPrefix):]))
+				}
+			}
+		}
+	}
+	return renames, nil
+}
+
+// roleBaseSet collects the prefixed role output names every dialect declares.
+func roleBaseSet(dialects []*config.ShellTOML) map[string]bool {
+	bases := map[string]bool{}
+	for _, d := range dialects {
+		for _, role := range d.Roles() {
+			if out := d.Spec(role).Out; out != "" {
+				bases[out] = true
+			}
+		}
+	}
+	return bases
+}
+
+// tomlBaseSet collects the apply-toml file names every dialect declares.
+func tomlBaseSet(dialects []*config.ShellTOML) map[string]bool {
+	bases := map[string]bool{}
+	for _, d := range dialects {
+		if toml := d.Spec(config.ApplyRole).TOML; toml != "" {
+			bases[toml] = true
+		}
+	}
+	return bases
+}
+
+func sortedKeys(m map[string]bool) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }
