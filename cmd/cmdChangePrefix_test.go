@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -216,7 +217,7 @@ func TestApplyRenamesMoves(t *testing.T) {
 		{oldPath: filepath.Join(dir, "a.sh"), newPath: filepath.Join(dir, "+a.sh")},
 		{oldPath: filepath.Join(dir, "b.sh"), newPath: filepath.Join(dir, "+b.sh")},
 	}
-	if err := applyRenames(renames); err != nil {
+	if err := applyRenames(dir, renames); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "a.sh")); !os.IsNotExist(err) {
@@ -243,7 +244,7 @@ func TestApplyRenamesRefusesCollision(t *testing.T) {
 		{oldPath: filepath.Join(dir, "a.sh"), newPath: filepath.Join(dir, "+a.sh")},
 		{oldPath: filepath.Join(dir, "b.sh"), newPath: filepath.Join(dir, "+b.sh")},
 	}
-	if err := applyRenames(renames); err == nil {
+	if err := applyRenames(dir, renames); err == nil {
 		t.Fatal("expected collision error, got nil")
 	}
 	// neither source moved
@@ -252,6 +253,46 @@ func TestApplyRenamesRefusesCollision(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "b.sh")); err != nil {
 		t.Errorf("b.sh should still be in place: %v", err)
+	}
+}
+
+// TestApplyRenamesUsesGitMv verifies that when the repo is git and the source is
+// tracked, applyRenames moves the file with `git mv` so the rename is staged.
+func TestApplyRenamesUsesGitMv(t *testing.T) {
+	dir := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+		}
+	}
+	git("init", "-q")
+	git("config", "user.email", "test@example.com")
+	git("config", "user.name", "test")
+	writeFile(t, filepath.Join(dir, "a.sh"), "x")
+	git("add", "a.sh")
+
+	renames := []renamePlan{
+		{oldPath: filepath.Join(dir, "a.sh"), newPath: filepath.Join(dir, "+a.sh")},
+	}
+	if err := applyRenames(dir, renames); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "+a.sh")); err != nil {
+		t.Errorf("+a.sh should exist: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "a.sh")); !os.IsNotExist(err) {
+		t.Errorf("a.sh should be gone")
+	}
+	// git mv stages the rename: +a.sh is tracked, a.sh is no longer.
+	if out, err := exec.Command("git", "-C", dir, "ls-files", "--", "+a.sh").CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "+a.sh" {
+		t.Errorf("+a.sh should be tracked by git mv: out=%q err=%v", out, err)
+	}
+	if out, err := exec.Command("git", "-C", dir, "ls-files", "--", "a.sh").CombinedOutput(); err == nil && strings.TrimSpace(string(out)) == "a.sh" {
+		t.Errorf("a.sh should no longer be tracked: %q", out)
 	}
 }
 

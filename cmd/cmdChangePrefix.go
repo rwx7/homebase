@@ -206,11 +206,16 @@ func sortedKeys(m map[string]bool) []string {
 }
 
 // applyRenames performs each rename, refusing to clobber: it errors when a
-// target path already exists.
-func applyRenames(renames []renamePlan) error {
+// target path already exists. It moves files with `git mv` so the rename stays
+// tracked by git, falling back to a plain os.Rename when git cannot move the
+// file (not a repo, or untracked).
+func applyRenames(repoDir string, renames []renamePlan) error {
 	for _, r := range renames {
 		if _, err := os.Stat(r.newPath); err == nil {
 			return fmt.Errorf("target already exists: %s", r.newPath)
+		}
+		if res, err := runGit(repoDir, "", "mv", r.oldPath, r.newPath); err == nil && res.rc == 0 {
+			continue
 		}
 		if err := os.Rename(r.oldPath, r.newPath); err != nil {
 			return err
@@ -419,7 +424,7 @@ func (c *changePrefixCmd) runE(_ *cobra.Command, args []string) error {
 		return nil
 	}
 
-	if err := applyRenames(renames); err != nil {
+	if err := applyRenames(c.config.RepoDir, renames); err != nil {
 		return err
 	}
 	if err := replaceTokensInModules(c.config.RepoDir, tokens); err != nil {
