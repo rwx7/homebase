@@ -22,39 +22,11 @@ run() {
 	go run "$go_project" "$@"
 }
 
-# Builds and installs the homebase binary, xz-compressed for committing.
-# Decompress in bootstrap: `xz -d $DOTFILES/bin/homebase-$GOOS-$GOARCH.xz`
 install() {
-	# sync the live shell templates into the embedded assets: init repos read
-	# @shell_templates/<shell> (see skeletons/*/dotshell.toml), so the embedded
-	# copy must match $DOTFILES and only refreshes at build time (go:embed).
-	# Every shell dir under .homebase, not one named shell: a hardcoded list is
-	# how the bash copy drifted out of the binary unnoticed.
-	rm -rf internal/assets/_assets/shell_templates
-	mkdir -p internal/assets/_assets/shell_templates
-	for d in "$DOTFILES"/.homebase/*/; do
-		cp -R "$d" internal/assets/_assets/shell_templates/"$(basename "$d")"
-	done
-	find internal/assets/_assets/shell_templates -name '*.zwc' -delete
-
-	# darwin linux windows
-	for GOOS in darwin linux; do
-		# 386 amd64
-		for GOARCH in amd64; do
-			echo "Building $DOTFILES/bin/homebase-$GOOS-$GOARCH.xz"
-			GOOS=$GOOS GOARCH=$GOARCH go build -trimpath -ldflags="-s -w" -o "$DOTFILES/bin/homebase-$GOOS-$GOARCH"
-			# install the matching-OS binary uncompressed for local use
-			# (both binaries are built and committed, only this one is installed)
-			if [ "$GOOS" = "$(uname -s | tr '[:upper:]' '[:lower:]')" ]; then
-				mkdir -p ~/.local/bin
-				command install -m 755 "$DOTFILES/bin/homebase-$GOOS-$GOARCH" ~/.local/bin/homebase
-			fi
-			xz -9 -e --force "$DOTFILES/bin/homebase-$GOOS-$GOARCH"
-		done
-	done
+	go install
 }
 
-# installs the binary to $DOTFILES/scripts/bin
+# installs the binary to ~/.local/bin
 binstall() {
-	go build -o $DOTFILES/scripts/bin/homebase
+	go build -o ~/.local/bin/homebase
 }
