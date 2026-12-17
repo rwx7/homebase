@@ -1,7 +1,7 @@
 {% set meta = "$HB_GENERATED_DIR/homebase_meta.json" | x_parse -%}
 #!/usr/bin/env bash
-{% if not meta.generated_dir is defined or not meta.homebase_var is defined %}
-echo "homebase: render payload mismatch -- these templates read snake_case payload keys (generated_dir, homebase_var) and the binary that rendered them wrote none, so every value came out empty. Your homebase binary is older than $DOTFILES/.homebase: rebuild it (bootstrap.sh), or check which homebase is on your PATH." >&2
+{% if not meta.generated_dir is defined or not meta.homebase_var is defined or not meta.prefix is defined %}
+echo "homebase: render payload mismatch -- these templates read snake_case payload keys (generated_dir, homebase_var, prefix) and the binary that rendered them wrote none, so every value came out empty. Your homebase binary is older than $DOTFILES/.homebase: rebuild it (bootstrap.sh), or check which homebase is on your PATH." >&2
 exit 1
 {% endif %}
 #
@@ -9,12 +9,12 @@ exit 1
 #
 # apply_all.sh - Runs the apply script of every enabled module.
 #
-# Each file claims its slot in its module's _apply.toml [priority] table. A
+# Each file claims its slot in its module's {{ meta.prefix }}apply.toml [priority] table. A
 # file with no entry sorts at {{ meta.default_file_priority }}:
 #
-#   * _apply-10.sh    # "_apply-10.sh" = 10   -> before the default
-#   * _apply.sh       # no entry, default {{ meta.default_file_priority }}
-#   * _apply-900.sh   # "_apply-900.sh" = 900 -> after the default
+#   * {{ meta.prefix }}apply-10.sh    # "{{ meta.prefix }}apply-10.sh" = 10   -> before the default
+#   * {{ meta.prefix }}apply.sh       # no entry, default {{ meta.default_file_priority }}
+#   * {{ meta.prefix }}apply-900.sh   # "{{ meta.prefix }}apply-900.sh" = 900 -> after the default
 
 export {{ meta.homebase_var }}="${ {{- meta.homebase_var }}:-$HOME/{{ meta.repo_dir | o_relhome -}} }"
 echo "HOMEBASE_VAR=$HOMEBASE_VAR"
@@ -104,7 +104,7 @@ apply() {
     local module="${1%/*}"
     local script="${1##*/}"
 
-    if [[ $script == _apply*.toml ]]; then
+    if [[ $script == {{ meta.prefix }}apply*.toml ]]; then
         echo "==== Applying toml $module/$script..."
         homebase apply --toml "${{ meta.homebase_var }}/$module"
         echo ""

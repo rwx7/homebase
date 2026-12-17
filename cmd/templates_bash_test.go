@@ -34,9 +34,9 @@ func TestBashLoaderTemplateIsSafeToSource(t *testing.T) {
 	}
 
 	writeTestModule(t, repo, "m", map[string]string{
-		"_env.sh":          "# env",
-		"_config.bash":     "HB_TEST_CFG=loaded",
-		"_completion.bash": "HB_TEST_COMP=loaded",
+		"+env.sh":          "HB_TEST_ENV_DOUBLE=1",
+		"+config.bash":     "HB_TEST_CFG=loaded",
+		"+completion.bash": "HB_TEST_COMP=loaded",
 	})
 	writeFile(t, filepath.Join(repo, "funcs", "homebase.sh"), "# homebase funcs\n")
 	if err := cfg.LoadProfile(); err != nil {
@@ -48,8 +48,10 @@ func TestBashLoaderTemplateIsSafeToSource(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// the loader concatenates the _env scripts into one file and sources it
-	// once; the loader itself must not source every _env script
+	// the loader concatenates the env scripts into one file and sources it
+	// once; the loader itself must not source every env script, or every shell
+	// sources them twice. The fixture's env script sets a marker variable, so
+	// sourcing it per module would leave the marker set.
 	writeFile(t, filepath.Join(repo, ".generated", "env"), "HB_TEST_ENV=loaded\n")
 
 	cwd := t.TempDir()
@@ -63,6 +65,7 @@ echo "OPTS=$-"
 [[ "$IFS" == $' \t\n' ]] || echo "IFS_CHANGED"
 echo "PWD_IS_REPO=$([[ "$PWD" == "$3" ]] && echo yes || echo no)"
 echo "ENV=${HB_TEST_ENV:-unset}"
+echo "ENV_DOUBLE=${HB_TEST_ENV_DOUBLE:-unset}"
 echo "CFG=${HB_TEST_CFG:-unset}"
 echo "COMP=${HB_TEST_COMP:-unset}"
 echo "MODE=${HB_MODE:-unset}"
@@ -85,8 +88,9 @@ echo "MODE=${HB_MODE:-unset}"
 
 	for _, want := range []string{
 		"DONE_SOURCED",    // the loader did not exit the sourcing shell
-		"ENV=loaded",      // .generated/env sourced once
-		"CFG=loaded",      // module config sourced from its own dir
+		"ENV=loaded",       // .generated/env sourced once
+		"ENV_DOUBLE=unset", // the module's env script was not sourced per module
+		"CFG=loaded",       // module config sourced from its own dir
 		"COMP=loaded",     // module completion sourced
 		"MODE=load",       // scripts can tell load from apply
 		"PWD_IS_REPO=yes", // working directory restored
@@ -113,8 +117,8 @@ echo "MODE=${HB_MODE:-unset}"
 }
 
 // TestBashApplyProfileRoutesTOMLModules: a module applied only through its
-// _apply.toml has that toml as its apply row, so the bash apply profile must
-// hand it to the TOML applier. Running it with `bash _apply.toml` instead dies
+// apply.toml has that toml as its apply row, so the bash apply profile must
+// hand it to the TOML applier. Running it with `bash` on the toml instead dies
 // with 127 on the first `[link]` line.
 func TestBashApplyProfileRoutesTOMLModules(t *testing.T) {
 	if _, err := exec.LookPath("walrus"); err != nil {
@@ -143,7 +147,7 @@ func TestBashApplyProfileRoutesTOMLModules(t *testing.T) {
 	}
 
 	writeTestModule(t, repo, "tomlonly", map[string]string{
-		"_apply.toml": "[link]\n'~/.config/tomlonly' = 'config'\n",
+		"+apply.toml": "[link]\n'~/.config/tomlonly' = 'config'\n",
 	})
 	writeFile(t, filepath.Join(repo, "funcs", "homebase.sh"), "# homebase funcs\n")
 	if err := cfg.LoadProfile(); err != nil {
@@ -179,7 +183,7 @@ func TestBashApplyProfileRoutesTOMLModules(t *testing.T) {
 }
 
 // TestBashApplyProfileSkipsExplicitApply: a module that set explicit_apply in
-// its _apply.toml waits for `homebase apply <module>`; the apply profile must
+// its apply.toml waits for `homebase apply <module>`; the apply profile must
 // not run it. Naming the module on the command line is the user asking for it,
 // so then it does run.
 func TestBashApplyProfileSkipsExplicitApply(t *testing.T) {
@@ -207,7 +211,7 @@ func TestBashApplyProfileSkipsExplicitApply(t *testing.T) {
 	}
 
 	writeTestModule(t, repo, "waiting", map[string]string{
-		"_apply.toml": "explicit_apply = true\n[link]\n'~/.config/waiting' = 'config'\n",
+		"+apply.toml": "explicit_apply = true\n[link]\n'~/.config/waiting' = 'config'\n",
 	})
 	writeFile(t, filepath.Join(repo, "funcs", "homebase.sh"), "# homebase funcs\n")
 
@@ -252,7 +256,7 @@ func TestBashApplyProfileSkipsExplicitApply(t *testing.T) {
 }
 
 // TestBashApplyProfileWritesEnvFile: the loader sources one file built from
-// every module's _env scripts; that file is written by the bash apply profile.
+// every module's env scripts; that file is written by the bash apply profile.
 // Without it a bash user gets no PATH.
 func TestBashApplyProfileWritesEnvFile(t *testing.T) {
 	if _, err := exec.LookPath("walrus"); err != nil {
@@ -271,8 +275,8 @@ func TestBashApplyProfileWritesEnvFile(t *testing.T) {
 	}
 
 	writeTestModule(t, repo, "m", map[string]string{
-		"_env.sh":   "export HB_TEST_ENV=from_module\n",
-		"_apply.sh": "#!/usr/bin/env bash\n",
+		"+env.sh":   "export HB_TEST_ENV=from_module\n",
+		"+apply.sh": "#!/usr/bin/env bash\n",
 	})
 	writeFile(t, filepath.Join(repo, "funcs", "homebase.sh"), "# homebase funcs\n")
 	if err := cfg.LoadProfile(); err != nil {
@@ -335,7 +339,7 @@ func TestBashApplyProfileSkipsForeignShellModule(t *testing.T) {
 	// A module with no apply script is applied through its toml, so the fake
 	// homebase records exactly the call this run must not make.
 	writeTestModule(t, repo, "zshonly", map[string]string{
-		"_apply.toml": "shells = [\"zsh\"]\n[link]\n'~/.config/zshonly' = 'config'\n",
+		"+apply.toml": "shells = [\"zsh\"]\n[link]\n'~/.config/zshonly' = 'config'\n",
 	})
 	writeFile(t, filepath.Join(repo, "funcs", "homebase.sh"), "# homebase funcs\n")
 
@@ -395,10 +399,10 @@ func TestBashLoaderTemplateCommentsEachExclusion(t *testing.T) {
 	cfg.RunShell = "bash"
 
 	writeTestModule(t, repo, "zshonly", map[string]string{
-		"_env.sh":     "",
-		"_apply.toml": "shells = [\"zsh\"]\n",
+		"+env.sh":     "",
+		"+apply.toml": "shells = [\"zsh\"]\n",
 	})
-	writeTestModule(t, repo, "mine", map[string]string{"_config.bash": ""})
+	writeTestModule(t, repo, "mine", map[string]string{"+config.bash": ""})
 	writeFile(t, filepath.Join(repo, "funcs", "homebase.sh"), "# homebase funcs\n")
 
 	if err := cfg.LoadProfile(); err != nil {

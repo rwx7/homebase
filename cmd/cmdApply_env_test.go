@@ -177,7 +177,7 @@ func TestApplyEnvHB_MODEThroughShippedProfile(t *testing.T) {
 	cfg, repo := shippedTemplateConfig(t, "zsh")
 
 	writeTestModule(t, repo, "m", map[string]string{
-		"_apply.sh": "#!/usr/bin/env bash\nprintf '%s' \"$HB_MODE\" > \"$PWD/hb_mode.txt\"\n",
+		"+apply.sh": "#!/usr/bin/env bash\nprintf '%s' \"$HB_MODE\" > \"$PWD/hb_mode.txt\"\n",
 	})
 	writeFile(t, filepath.Join(repo, "funcs", "homebase.sh"), "# homebase funcs\n")
 

@@ -27,13 +27,13 @@ func TestBashDialectSharesTheApplyTemplates(t *testing.T) {
 		t.Errorf("bash module apply template resolves to %q, want the zsh copy", got)
 	}
 
-	// Sharing a body must not rename the output: `_apply.sh` is the file modules
-	// already ship and the name the loader globs for.
-	if got := st.Spec(ApplyRole).Out; got != "_apply.sh" {
-		t.Errorf("bash module apply output = %q, want _apply.sh", got)
+	// Sharing a body must not rename the output: the prefixed apply name is the
+	// file modules already ship and the name the loader globs for.
+	if got := st.Spec(ApplyRole).Out; got != "+apply.sh" {
+		t.Errorf("bash module apply output = %q, want +apply.sh", got)
 	}
-	if got := st.Spec(ApplyRole).TOML; got != "_apply.toml" {
-		t.Errorf("bash module apply toml = %q, want _apply.toml", got)
+	if got := st.Spec(ApplyRole).TOML; got != "+apply.toml" {
+		t.Errorf("bash module apply toml = %q, want +apply.toml", got)
 	}
 
 	body, err := assets.ReadEmbeddedOrAbsolute(st.Resolve(st.ApplyProfile))

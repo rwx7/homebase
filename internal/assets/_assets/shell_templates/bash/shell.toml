@@ -11,11 +11,11 @@ exec_file_format = "/usr/bin/env bash %s"
 # command to execute a string
 exec_string_format = "/usr/bin/env bash -c %s"
 # to differentiate homebase scripts from regular module files
-prefix = "_"
+prefix = "+"
 
 [module_templates]
 # static script, copied verbatim, and shared with zsh for the same reason as
-# apply_profile above; the output name stays _apply.sh either way
+# apply_profile above; the output name stays +apply.sh either way
 apply = "apply.sh=../zsh/module/apply.sh"
 # script to export environment variables like PATH
 env = "env.sh=../zsh/module/env.sh"

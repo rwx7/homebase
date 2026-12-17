@@ -115,11 +115,11 @@ func TestApplyTemplateAppliesOnlyRowsItServes(t *testing.T) {
 	body := renderPayload(t, "@shell_templates/zsh/apply_profile.sh.j2",
 		scopeParam([]string{"zsh"}, []*ModuleGroup{{
 			Description: "module apply scripts discovered by 'homebase apply'",
-			Modules:     scopeRows("_apply.sh"),
+			Modules:     scopeRows("+apply.sh"),
 		}}))
 
 	for _, want := range []string{"allmod", "zshonly"} {
-		if !strings.Contains(body, "$apply_func \""+want+"/_apply.sh\"") {
+		if !strings.Contains(body, "$apply_func \""+want+"/+apply.sh\"") {
 			t.Errorf("a pass serving [zsh] does not apply %s:\n%s", want, body)
 		}
 	}
@@ -145,7 +145,7 @@ func TestLoaderTemplateLoadsOnlyRowsItServes(t *testing.T) {
 		{"bash", "bashonly", "zshonly", "zsh"},
 	} {
 		t.Run(tc.dialect, func(t *testing.T) {
-			script := "_config." + tc.dialect
+			script := "+config." + tc.dialect
 			body := renderPayload(t, "@shell_templates/"+tc.dialect+"/load_profile."+tc.dialect+".j2",
 				scopeParam([]string{tc.dialect}, []*ModuleGroup{{
 					Description: "configure",
@@ -181,10 +181,10 @@ func TestLoaderTemplateLoadsOnlyRowsItServes(t *testing.T) {
 func TestTemplatesIncludeRowsWithoutShellsKey(t *testing.T) {
 	for _, dialect := range []string{"zsh", "bash"} {
 		t.Run(dialect, func(t *testing.T) {
-			script := "_config." + dialect
+			script := "+config." + dialect
 			meta := `{"shells":["` + dialect + `"],"module_groups":[{"description":"configure",` +
 				`"modules":[{"name":"untagged","script":"` + script + `","enabled":true}]}],` +
-				`"default_file_priority":99,"homebase_var":"DOTFILES","repo_dir":"/repo","generated_dir":".generated"}`
+				`"default_file_priority":99,"prefix":"","homebase_var":"DOTFILES","repo_dir":"/repo","generated_dir":".generated"}`
 
 			body := renderShipped(t,
 				"@shell_templates/"+dialect+"/load_profile."+dialect+".j2", meta)
@@ -235,12 +235,12 @@ func threeShellModules(t *testing.T, repo, dialect string) {
 		{"zshonly", "shells = [\"zsh\"]\n"},
 	} {
 		files := map[string]string{
-			"_apply.sh":          "#!/usr/bin/env bash\n",
-			"_env.sh":            "# env\n",
-			"_config." + dialect: "# config\n",
+			"+apply.sh":          "#!/usr/bin/env bash\n",
+			"+env.sh":            "# env\n",
+			"+config." + dialect: "# config\n",
 		}
 		if m.toml != "" {
-			files["_apply.toml"] = m.toml
+			files["+apply.toml"] = m.toml
 		}
 		writeTestModule(t, repo, m.name, files)
 	}
@@ -262,7 +262,7 @@ func readScript(t *testing.T, path string) string {
 // the terminal the apply script inherited -- homebase apply hangs instead of
 // finishing. The shipped template has to end the list with /dev/null.
 func TestShippedApplyProfileEnvCatDoesNotReadStdin(t *testing.T) {
-	param := scopeParam([]string{"zsh"}, []*ModuleGroup{{Description: "apply", Modules: scopeRows("_apply.sh")}})
+	param := scopeParam([]string{"zsh"}, []*ModuleGroup{{Description: "apply", Modules: scopeRows("+apply.sh")}})
 	param.EnvModules = []*ModuleScript{}
 	body := renderPayload(t, "@shell_templates/zsh/apply_profile.sh.j2", param)
 	if !strings.Contains(body, "cat /dev/null >") {
@@ -292,7 +292,7 @@ func TestApplyProfileIncludesByShellsData(t *testing.T) {
 	cfg.HomebaseTOML.Shells = []string{"zsh", "bash"}
 	both := render()
 	for _, want := range []string{"allmod", "bashonly", "zshonly"} {
-		if !strings.Contains(both, "$apply_func \""+want+"/_apply.sh\"") {
+		if !strings.Contains(both, "$apply_func \""+want+"/+apply.sh\"") {
 			t.Errorf("a pass serving [zsh bash] does not apply %s:\n%s", want, both)
 		}
 	}
@@ -300,7 +300,7 @@ func TestApplyProfileIncludesByShellsData(t *testing.T) {
 	cfg.HomebaseTOML.Shells = []string{"zsh"}
 	only := render()
 	for _, want := range []string{"allmod", "zshonly"} {
-		if !strings.Contains(only, "$apply_func \""+want+"/_apply.sh\"") {
+		if !strings.Contains(only, "$apply_func \""+want+"/+apply.sh\"") {
 			t.Errorf("a pass serving [zsh] does not apply %s:\n%s", want, only)
 		}
 	}
@@ -315,7 +315,7 @@ func TestApplyProfileIncludesByShellsData(t *testing.T) {
 // TestLoaderIncludesByShellsData: each loader is built for the one shell it is
 // named for, so the zsh loader takes allmod and zshonly and comments bashonly
 // out, and the bash loader mirrors that. Inclusion is asserted on the config
-// role, because both shipped loaders keep _env files out of their lists: those
+// role, because both shipped loaders keep env files out of their lists: those
 // are concatenated into one file by the apply pass, not sourced per module.
 func TestLoaderIncludesByShellsData(t *testing.T) {
 	for _, dialect := range []string{"zsh", "bash"} {
@@ -332,12 +332,18 @@ func TestLoaderIncludesByShellsData(t *testing.T) {
 				t.Fatal(err)
 			}
 			body := readScript(t, script)
-			configScript := "_config." + dialect
+			configScript := "+config." + dialect
 
 			for _, want := range []string{"allmod", dialect + "only"} {
 				if !strings.Contains(body, "\""+want+"/"+configScript+"\"") {
 					t.Errorf("the %s loader leaves out %s:\n%s", dialect, want, body)
 				}
+			}
+			// env scripts are concatenated into .generated/env and sourced once;
+			// the loader's own list must not carry them, or every shell sources
+			// them twice.
+			if strings.Contains(body, "/+env") {
+				t.Errorf("the %s loader sources env scripts per module:\n%s", dialect, body)
 			}
 			other := "zshonly"
 			if dialect == "zsh" {
@@ -360,10 +366,10 @@ func TestLoaderIncludesByShellsData(t *testing.T) {
 func TestNamedModuleAppliesWhateverItsShellsSay(t *testing.T) {
 	cfg, repo := shippedTemplateConfig(t, "zsh")
 	writeTestModule(t, repo, "kshmod", map[string]string{
-		"_apply.sh":   "#!/usr/bin/env bash\n",
-		"_apply.toml": "shells = [\"ksh\"]\n",
+		"+apply.sh":   "#!/usr/bin/env bash\n",
+		"+apply.toml": "shells = [\"ksh\"]\n",
 	})
-	writeTestModule(t, repo, "allmod", map[string]string{"_apply.sh": "#!/usr/bin/env bash\n"})
+	writeTestModule(t, repo, "allmod", map[string]string{"+apply.sh": "#!/usr/bin/env bash\n"})
 	cfg.HomebaseTOML.Shells = []string{"zsh"}
 
 	if err := cfg.SelectShell(""); err != nil {
@@ -378,7 +384,7 @@ func TestNamedModuleAppliesWhateverItsShellsSay(t *testing.T) {
 
 	body := readScript(t, script)
 	for _, want := range []string{"kshmod", "allmod"} {
-		if !strings.Contains(body, "$apply_func \""+want+"/_apply.sh\"") {
+		if !strings.Contains(body, "$apply_func \""+want+"/+apply.sh\"") {
 			t.Errorf("naming %s did not apply it under a [zsh] run:\n%s", want, body)
 		}
 	}
@@ -445,13 +451,13 @@ func TestApplyerMetaCarriesEnvRowsWithShells(t *testing.T) {
 func TestApplyPassEnvFileLeavesOutForeignEnv(t *testing.T) {
 	cfg, repo := shippedTemplateConfig(t, "zsh")
 	writeTestModule(t, repo, "mine", map[string]string{
-		"_env.sh":   "export HB_MINE=1\n",
-		"_apply.sh": "#!/usr/bin/env bash\n",
+		"+env.sh":   "export HB_MINE=1\n",
+		"+apply.sh": "#!/usr/bin/env bash\n",
 	})
 	writeTestModule(t, repo, "theirs", map[string]string{
-		"_env.sh":     "export HB_THEIRS=1\n",
-		"_apply.sh":   "#!/usr/bin/env bash\n",
-		"_apply.toml": "shells = [\"bash\"]\n",
+		"+env.sh":     "export HB_THEIRS=1\n",
+		"+apply.sh":   "#!/usr/bin/env bash\n",
+		"+apply.toml": "shells = [\"bash\"]\n",
 	})
 	writeFile(t, filepath.Join(repo, "funcs", "homebase.sh"), "# homebase funcs\n")
 	cfg.HomebaseTOML.Shells = []string{"zsh"}
@@ -514,7 +520,7 @@ func TestShippedTemplatesGuardAnOldPayload(t *testing.T) {
 
 	// The guard has to stay quiet for the payload homebase actually writes: a
 	// false positive stops every apply and every shell startup.
-	ok := scopeParam([]string{"zsh"}, []*ModuleGroup{{Description: "apply", Modules: scopeRows("_apply.sh")}})
+	ok := scopeParam([]string{"zsh"}, []*ModuleGroup{{Description: "apply", Modules: scopeRows("+apply.sh")}})
 	ok.EnvModules = []*ModuleScript{}
 	for _, tpl := range []string{"@shell_templates/zsh/apply_profile.sh.j2", "@shell_templates/zsh/load_profile.zsh.j2"} {
 		if body := renderPayload(t, tpl, ok); strings.Contains(body, "render payload mismatch") {
@@ -528,7 +534,7 @@ func TestShippedTemplatesGuardAnOldPayload(t *testing.T) {
 // measured. The clock has to come from bash, and the summary has to name the
 // numbers a serial-vs-parallel comparison needs.
 func TestApplyProfileProfilerDoesNotForkToTimeRows(t *testing.T) {
-	param := scopeParam([]string{"zsh"}, []*ModuleGroup{{Description: "apply", Modules: scopeRows("_apply.sh")}})
+	param := scopeParam([]string{"zsh"}, []*ModuleGroup{{Description: "apply", Modules: scopeRows("+apply.sh")}})
 	body := renderPayload(t, "@shell_templates/zsh/apply_profile.sh.j2", param)
 
 	if strings.Contains(body, "$(date ") {
@@ -649,7 +655,7 @@ func sortedMapKeys(m map[string]map[string]string) []string {
 func TestApplyProfileHiddenZshDoesNotFireTheTail(t *testing.T) {
 	repo, script := tailFixture(t, map[string]map[string]string{
 		"m1": {
-			"_apply.sh":         "#!/usr/bin/env bash\necho ran m1\n",
+			"+apply.sh":         "#!/usr/bin/env bash\necho ran m1\n",
 			"good.zsh":          "# zsh\n",
 			"good.zsh.zwc":      "compiled\n",
 			".vendor/stale.zsh": "# never compiled by zsh's glob, and must not trip the gate\n",
@@ -676,7 +682,7 @@ func TestApplyProfileHiddenZshDoesNotFireTheTail(t *testing.T) {
 func TestApplyProfileRepoWithoutZgenomDoesNotFireTheTail(t *testing.T) {
 	repo, script := tailFixture(t, map[string]map[string]string{
 		"m1": {
-			"_apply.sh":    "#!/usr/bin/env bash\necho ran m1\n",
+			"+apply.sh":    "#!/usr/bin/env bash\necho ran m1\n",
 			"good.zsh":     "# zsh\n",
 			"good.zsh.zwc": "compiled\n",
 		},
@@ -694,11 +700,11 @@ func TestApplyProfileRepoWithoutZgenomDoesNotFireTheTail(t *testing.T) {
 // a space survives as one quoted directory.
 func TestApplyProfileWalksOnlyTheModulesItApplies(t *testing.T) {
 	rows := []*ModuleScript{
-		{Name: "run", Script: "_apply.sh", Enabled: true, Shells: []string{config.AllShells}},
-		{Name: "off", Script: "_apply.sh", Enabled: false, Shells: []string{config.AllShells}},
-		{Name: "foreign", Script: "_apply.sh", Enabled: true, Shells: []string{"bash"}},
-		{Name: "waits", Script: "_apply.sh", Enabled: true, ExplicitApply: true, Shells: []string{config.AllShells}},
-		{Name: "a bad mod", Script: "_apply.sh", Enabled: true, Shells: []string{config.AllShells}},
+		{Name: "run", Script: "+apply.sh", Enabled: true, Shells: []string{config.AllShells}},
+		{Name: "off", Script: "+apply.sh", Enabled: false, Shells: []string{config.AllShells}},
+		{Name: "foreign", Script: "+apply.sh", Enabled: true, Shells: []string{"bash"}},
+		{Name: "waits", Script: "+apply.sh", Enabled: true, ExplicitApply: true, Shells: []string{config.AllShells}},
+		{Name: "a bad mod", Script: "+apply.sh", Enabled: true, Shells: []string{config.AllShells}},
 	}
 	body := renderPayload(t, "@shell_templates/zsh/apply_profile.sh.j2",
 		scopeParam([]string{"zsh"}, []*ModuleGroup{{Description: "apply", Modules: rows}}))
@@ -721,7 +727,7 @@ func TestApplyProfileWalksOnlyTheModulesItApplies(t *testing.T) {
 func TestApplyProfileCleanRepoDoesNotSpawnZsh(t *testing.T) {
 	repo, script := tailFixture(t, map[string]map[string]string{
 		"m1": {
-			"_apply.sh":    "#!/usr/bin/env bash\necho ran m1\n",
+			"+apply.sh":    "#!/usr/bin/env bash\necho ran m1\n",
 			"good.zsh":     "# zsh\n",
 			"good.zsh.zwc": "compiled\n",
 		},
@@ -740,12 +746,12 @@ func TestApplyProfileCleanRepoDoesNotSpawnZsh(t *testing.T) {
 func TestApplyProfileLeavesModulesItSkipsAlone(t *testing.T) {
 	repo, script := tailFixture(t, map[string]map[string]string{
 		"m1": {
-			"_apply.sh": "#!/usr/bin/env bash\necho ran m1\n",
+			"+apply.sh": "#!/usr/bin/env bash\necho ran m1\n",
 			"stale.zsh": "# zsh\n",
 		},
 		"m2": {
-			"_apply.toml": "explicit_apply = true\n",
-			"_apply.sh":   "#!/usr/bin/env bash\necho ran m2\n",
+			"+apply.toml": "explicit_apply = true\n",
+			"+apply.sh":   "#!/usr/bin/env bash\necho ran m2\n",
 			"stale.zsh":   "# zsh\n",
 		},
 	})
@@ -772,11 +778,11 @@ func TestApplyProfileCompilesStaleFilesAndSurvivesOneFailure(t *testing.T) {
 
 	repo, script := tailFixture(t, map[string]map[string]string{
 		"a bad mod": {
-			"_apply.sh": "#!/usr/bin/env bash\necho ran spaced\n",
+			"+apply.sh": "#!/usr/bin/env bash\necho ran spaced\n",
 			"stale.zsh": "# zsh\n",
 		},
 		"doomed": {
-			"_apply.sh":    "#!/usr/bin/env bash\necho ran doomed\n",
+			"+apply.sh":    "#!/usr/bin/env bash\necho ran doomed\n",
 			"ro/stale.zsh": "# zsh, in a directory that cannot hold its .zwc\n",
 		},
 	})
@@ -803,7 +809,7 @@ func TestApplyProfileCompilesStaleFilesAndSurvivesOneFailure(t *testing.T) {
 func TestApplyProfileWithoutZshStillApplies(t *testing.T) {
 	repo, script := tailFixture(t, map[string]map[string]string{
 		"m1": {
-			"_apply.sh": "#!/usr/bin/env bash\necho ran m1\n",
+			"+apply.sh": "#!/usr/bin/env bash\necho ran m1\n",
 			"stale.zsh": "# zsh\n",
 		},
 	})
@@ -835,8 +841,8 @@ func TestApplyProfileWithoutZshStillApplies(t *testing.T) {
 func TestApplyProfileCompilesEachStaleFileOnce(t *testing.T) {
 	repo, script := tailFixture(t, map[string]map[string]string{
 		"m1": {
-			"_apply.sh":    "#!/usr/bin/env bash\necho ran m1\n",
-			"_apply-99.sh": "#!/usr/bin/env bash\necho ran m1 late\n",
+			"+apply.sh":    "#!/usr/bin/env bash\necho ran m1\n",
+			"+apply-99.sh": "#!/usr/bin/env bash\necho ran m1 late\n",
 			"stale.zsh":    "# zsh\n",
 		},
 	})
@@ -856,7 +862,7 @@ func TestApplyProfileCompilesEachStaleFileOnce(t *testing.T) {
 // and report a file that is not one.
 func TestApplyProfileIgnoresDirectoriesNamedZsh(t *testing.T) {
 	repo, script := tailFixture(t, map[string]map[string]string{
-		"m1": {"_apply.sh": "#!/usr/bin/env bash\necho ran m1\n"},
+		"m1": {"+apply.sh": "#!/usr/bin/env bash\necho ran m1\n"},
 	})
 	if err := os.MkdirAll(filepath.Join(repo, "m1", "plugin.zsh"), 0o755); err != nil {
 		t.Fatal(err)

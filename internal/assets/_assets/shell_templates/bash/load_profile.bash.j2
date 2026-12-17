@@ -1,7 +1,7 @@
 {% set meta = "$HB_GENERATED_DIR/homebase_meta.json" | x_parse -%}
 #!/usr/bin/env bash
-{% if not meta.generated_dir is defined or not meta.homebase_var is defined %}
-echo "homebase: render payload mismatch -- these templates read snake_case payload keys (generated_dir, homebase_var) and the binary that rendered them wrote none, so every value came out empty. Your homebase binary is older than $DOTFILES/.homebase: rebuild it (bootstrap.sh), or check which homebase is on your PATH." >&2
+{% if not meta.generated_dir is defined or not meta.homebase_var is defined or not meta.prefix is defined %}
+echo "homebase: render payload mismatch -- these templates read snake_case payload keys (generated_dir, homebase_var, prefix) and the binary that rendered them wrote none, so every value came out empty. Your homebase binary is older than $DOTFILES/.homebase: rebuild it (bootstrap.sh), or check which homebase is on your PATH." >&2
 return 1
 {% endif %}
 #
@@ -11,12 +11,12 @@ return 1
 #
 # Scripts load in this order: env GROUP -> config GROUP -> completion GROUP
 #
-# Each file claims its slot in its module's _apply.toml [priority] table. A
+# Each file claims its slot in its module's {{ meta.prefix }}apply.toml [priority] table. A
 # file with no entry sorts at {{ meta.default_file_priority }}:
 #
-#   * _env-10.sh    # "_env-10.sh" = 10   -> before the default
-#   * _env.sh       # no entry, default {{ meta.default_file_priority }}
-#   * _env-900.sh   # "_env-900.sh" = 900 -> after the default
+#   * {{ meta.prefix }}env-10.sh    # "{{ meta.prefix }}env-10.sh" = 10   -> before the default
+#   * {{ meta.prefix }}env.sh       # no entry, default {{ meta.default_file_priority }}
+#   * {{ meta.prefix }}env-900.sh   # "{{ meta.prefix }}env-900.sh" = 900 -> after the default
 #
 # ~/.bashrc SOURCES this file, so it changes no shell options, leaves IFS
 # alone, and puts the working directory back where it found it.
@@ -64,7 +64,7 @@ mods=(
 
 # module {{ m.name }} is disabled. {{ m.disabled_reason }}
 {%- else %}
-{%- if not (m.script | s_starts_with("_env")) %}
+{%- if not (m.script | s_starts_with(meta.prefix ~ "env")) %}
 "{{ m.name }}/{{ m.script }}"
 {%- endif %}
 {%- endif %}
@@ -77,7 +77,7 @@ mods=(
 {%- endfor %}
 )
 
-# written by `homebase apply` from every module's _env scripts
+# written by `homebase apply` from every module's env scripts
 source "${{ meta.homebase_var }}/{{ meta.generated_dir }}/env"
 
 if [ "${HB_PROF:-0}" = 1 ]; then

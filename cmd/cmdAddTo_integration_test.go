@@ -322,11 +322,11 @@ func TestShippedBashTemplatesDeclareBashRoles(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ got, want string }{
-		{shell.Spec(config.ApplyRole).Out, "_apply.sh"},
-		{shell.Spec(config.EnvRole).Out, "_env.sh"},
-		{shell.Spec(config.ConfigRole).Out, "_config.bash"},
-		{shell.Spec(config.CompletionRole).Out, "_completion.bash"},
-		{shell.Spec(config.EnabledRole).Out, "_enabled.sh"},
+		{shell.Spec(config.ApplyRole).Out, "+apply.sh"},
+		{shell.Spec(config.EnvRole).Out, "+env.sh"},
+		{shell.Spec(config.ConfigRole).Out, "+config.bash"},
+		{shell.Spec(config.CompletionRole).Out, "+completion.bash"},
+		{shell.Spec(config.EnabledRole).Out, "+enabled.sh"},
 	} {
 		if tc.got != tc.want {
 			t.Errorf("bash role base = %q, want %q", tc.got, tc.want)
@@ -347,7 +347,7 @@ func TestAddToUnderBashScaffoldsBashScripts(t *testing.T) {
 	if err := runAddTo(t, cfg, "foobar", "--scripts", "config", "--scripts", "completion"); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"_config.bash", "_completion.bash"} {
+	for _, want := range []string{"+config.bash", "+completion.bash"} {
 		if _, err := os.Stat(filepath.Join(repo, "foobar", want)); err != nil {
 			t.Errorf("add-to under bash did not scaffold %s: %v", want, err)
 		}

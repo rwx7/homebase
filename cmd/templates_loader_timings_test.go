@@ -48,8 +48,8 @@ func loaderTimingsFixture(t *testing.T, dialect string) (loader, repo string) {
 			body = "sleep 0.06\n"
 		}
 		writeTestModule(t, repo, name, map[string]string{
-			"_env.sh":            "# env\n",
-			"_config." + dialect: body,
+			"+env.sh":            "# env\n",
+			"+config." + dialect: body,
 		})
 	}
 	writeFile(t, filepath.Join(repo, "funcs", "homebase.sh"), "# homebase funcs\n")
@@ -200,7 +200,7 @@ func checkTimingsLog(t *testing.T, dialect, loader string, rows []string, header
 	// "sp mod" is not a cute name: a module directory may contain a space, the loader
 	// proper handles that with quotes, and rows stored in an associative array have
 	// to handle it too or the loader errors at every startup
-	want := []string{"m1/_config." + dialect, "z1/_config." + dialect, "a bad mod/_config." + dialect, "env", "total"}
+	want := []string{"m1/+config." + dialect, "z1/+config." + dialect, "a bad mod/+config." + dialect, "env", "total"}
 	got := map[string]int{}
 	for _, r := range rows {
 		name, ms := strings.Join(strings.Fields(r)[:len(strings.Fields(r))-1], " "), rowMs(t, r)

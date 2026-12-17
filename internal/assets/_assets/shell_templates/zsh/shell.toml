@@ -9,7 +9,7 @@ exec_file_format = "/usr/bin/env zsh %s"
 # command to execute a string
 exec_string_format = "/usr/bin/env zsh -c %s"
 # to differentiate homebase scripts from regular module files
-prefix = "_"
+prefix = "+"
 
 [module_templates]
 # static script, copied verbatim

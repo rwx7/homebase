@@ -72,9 +72,12 @@ type (
 		// carries omitempty: every key is written every time, which is what lets a
 		// template default a row's shells instead of guarding every access.
 		DefaultFilePriority int    `json:"default_file_priority"`
-		HomebaseVar         string `json:"homebase_var"`
-		RepoDir             string `json:"repo_dir"`
-		GeneratedDir        string `json:"generated_dir"`
+		// Prefix is the dialect's homebase file prefix (shell.toml), so a template
+		// can match role file names without hardcoding one dialect's spelling.
+		Prefix       string `json:"prefix"`
+		HomebaseVar  string `json:"homebase_var"`
+		RepoDir      string `json:"repo_dir"`
+		GeneratedDir string `json:"generated_dir"`
 	}
 
 	// applyGroup is one module apply pass: one generated profile standing for
@@ -428,6 +431,7 @@ func (ac *applyCmd) buildModulesApplyer(group applyGroup) (string, error) {
 		EnvModules:          envRows,
 		Shells:              served,
 		DefaultFilePriority: ac.config.HomebaseTOML.DefaultFilePriority,
+		Prefix:              ac.config.ShellTOML.Prefix,
 		HomebaseVar:         ac.config.HomebaseVar,
 		RepoDir:             ac.config.RepoDir,
 		GeneratedDir:        ac.config.GeneratedDir(),
@@ -488,6 +492,7 @@ func (ac *applyCmd) buildShellLoader(shellName string) (string, error) {
 		EnvModules:          nil, // a loader sources the env file, it never writes it
 		Shells:              served,
 		DefaultFilePriority: ac.config.HomebaseTOML.DefaultFilePriority,
+		Prefix:              ac.config.ShellTOML.Prefix,
 		HomebaseVar:         ac.config.HomebaseVar,
 		RepoDir:             ac.config.RepoDir,
 		GeneratedDir:        ac.config.GeneratedDir(),
