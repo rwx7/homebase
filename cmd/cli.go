@@ -112,6 +112,7 @@ func cliCommand(args []string, cfg *config.Configuration) error {
 		cmdUse,
 		cmdTemplatize,
 		newApplyCmd,
+		newChangePrefixCmd,
 		newCmdInfo,
 		newCmdModules,
 		newCryptCmd,

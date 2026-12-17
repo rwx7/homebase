@@ -361,3 +361,118 @@ func mustRead(t *testing.T, path string) []byte {
 	}
 	return data
 }
+
+// setupChangePrefixRepo builds a two-shell repo with one module whose files all
+// carry the "_" prefix, plus a root bootstrap.sh that references _env.sh (a
+// reference change-prefix must warn about, not edit).
+func setupChangePrefixRepo(t *testing.T) (*config.Configuration, string) {
+	t.Helper()
+	cfg, repo := newMultiShellConfig(t, "zsh", "bash")
+	writeTestModule(t, repo, "m", map[string]string{
+		"_env.sh":      "# env\n",
+		"_apply-00.sh": "# apply\n",
+		"_apply.toml":  "enabled_script = \"_enabled.sh\"\n\n[priority]\n\"_apply-00.sh\" = 0\n",
+		"_enabled.sh":  "#!/bin/sh\nexit 0\n",
+	})
+	writeFile(t, filepath.Join(repo, "bootstrap.sh"), "#!/usr/bin/env bash\nsource \"$DOTFILES/$dir/_env.sh\"\n")
+	return cfg, repo
+}
+
+func TestChangePrefix(t *testing.T) {
+	cfg, repo := setupChangePrefixRepo(t)
+
+	out, err := captureStdout(t, func() error {
+		return cliCommand([]string{"change-prefix", "+"}, cfg)
+	})
+	if err != nil {
+		t.Fatalf("change-prefix: %v\n%s", err, out)
+	}
+
+	// files renamed on disk
+	for _, name := range []string{"+env.sh", "+apply-00.sh", "+apply.toml", "+enabled.sh"} {
+		if _, err := os.Stat(filepath.Join(repo, "m", name)); err != nil {
+			t.Errorf("missing renamed file %s: %v", name, err)
+		}
+	}
+	for _, name := range []string{"_env.sh", "_apply-00.sh", "_apply.toml", "_enabled.sh"} {
+		if _, err := os.Stat(filepath.Join(repo, "m", name)); !os.IsNotExist(err) {
+			t.Errorf("old file %s should be gone", name)
+		}
+	}
+
+	// +apply.toml content updated
+	applyToml := string(mustRead(t, filepath.Join(repo, "m", "+apply.toml")))
+	if !strings.Contains(applyToml, `"+apply-00.sh" = 0`) {
+		t.Errorf("priority key not updated: %q", applyToml)
+	}
+	if !strings.Contains(applyToml, `enabled_script = "+enabled.sh"`) {
+		t.Errorf("enabled_script not updated: %q", applyToml)
+	}
+
+	// both shell.toml carry prefix = "+"
+	for _, shell := range []string{"zsh", "bash"} {
+		st := string(mustRead(t, filepath.Join(repo, ".homebase", shell, "shell.toml")))
+		if !strings.Contains(st, `prefix = "+"`) {
+			t.Errorf("%s shell.toml prefix not updated: %q", shell, st)
+		}
+	}
+
+	// output lists renames and warns about bootstrap.sh
+	if !strings.Contains(out, "+env.sh") {
+		t.Errorf("output should list renames: %s", out)
+	}
+	if !strings.Contains(out, "bootstrap.sh") {
+		t.Errorf("output should warn about bootstrap.sh: %s", out)
+	}
+
+	// discovery still finds the + scripts
+	zsh, err := config.NewShellTOML(repo, filepath.Join(repo, ".homebase", "zsh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile, err := config.NewProfile(zsh, repo, 0, []string{"zsh", "bash"})
+	if err != nil {
+		t.Fatalf("discovery after change-prefix: %v", err)
+	}
+	var mod *config.Module
+	for _, m := range profile.Modules {
+		if m.Name == "m" {
+			mod = m
+			break
+		}
+	}
+	if mod == nil {
+		t.Fatal("module m not discovered")
+	}
+	envScripts := mod.Scripts.Files(config.EnvRole)
+	if len(envScripts) != 1 || envScripts[0].Name != "+env.sh" {
+		t.Errorf("env scripts = %v, want [+env.sh]", envScripts)
+	}
+	applyFound := false
+	for _, s := range mod.Scripts.Files(config.ApplyRole) {
+		if s.Name == "+apply-00.sh" {
+			applyFound = true
+		}
+	}
+	if !applyFound {
+		t.Errorf("apply scripts missing +apply-00.sh: %v", mod.Scripts.Files(config.ApplyRole))
+	}
+
+	// dry-run leaves every file unchanged
+	cfg2, repo2 := setupChangePrefixRepo(t)
+	if _, err := captureStdout(t, func() error {
+		return cliCommand([]string{"change-prefix", "+", "--dry-run"}, cfg2)
+	}); err != nil {
+		t.Fatalf("change-prefix --dry-run: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(repo2, "m", "_env.sh")); err != nil {
+		t.Errorf("dry-run should leave _env.sh in place: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(repo2, "m", "+env.sh")); !os.IsNotExist(err) {
+		t.Errorf("dry-run should not create +env.sh")
+	}
+	st2 := string(mustRead(t, filepath.Join(repo2, ".homebase", "zsh", "shell.toml")))
+	if !strings.Contains(st2, `prefix = "_"`) {
+		t.Errorf("dry-run should leave prefix unchanged: %q", st2)
+	}
+}

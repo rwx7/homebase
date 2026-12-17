@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -10,6 +11,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/spf13/cobra"
 
 	"github.com/rwx7/homebase/pkg/config"
 )
@@ -360,4 +363,178 @@ func setPrefix(text, newPrefix string) string {
 		lines = append(lines, "prefix = "+strconv.Quote(newPrefix))
 	}
 	return strings.Join(lines, "\n") + trailing
+}
+
+// changePrefixCmd renames every homebase-known file from the current prefix to
+// a new one, keeping the repo working in one run.
+type changePrefixCmd struct {
+	*cobra.Command
+	config *config.Configuration
+	flags  struct {
+		dryRun bool
+	}
+}
+
+func newChangePrefixCmd(parent *cobra.Command, cfg *config.Configuration) error {
+	c := &changePrefixCmd{config: cfg}
+	cmd := &cobra.Command{
+		Use:          "change-prefix <new-prefix>",
+		Short:        "Rename every homebase-known file from the current prefix to a new one",
+		Args:         cobra.ExactArgs(1),
+		SilenceUsage: true,
+		RunE:         c.runE,
+	}
+	cmd.Flags().BoolVar(&c.flags.dryRun, "dry-run", false, "print the plan and change nothing")
+	parent.AddCommand(cmd)
+	return nil
+}
+
+func (c *changePrefixCmd) runE(_ *cobra.Command, args []string) error {
+	newPrefix := args[0]
+	dialects, err := loadShellDialects(c.config.TemplatesDir)
+	if err != nil {
+		return err
+	}
+	current, err := currentPrefix(dialects)
+	if err != nil {
+		return err
+	}
+	if err := validateNewPrefix(newPrefix, current); err != nil {
+		return err
+	}
+	renames, err := enumerateRenames(c.config.RepoDir, dialects, current, newPrefix)
+	if err != nil {
+		return err
+	}
+	tokens := renameTokens(renames)
+
+	if c.flags.dryRun {
+		for _, r := range renames {
+			fmt.Printf("would rename %s -> %s\n", r.oldPath, r.newPath)
+		}
+		fmt.Printf("would set prefix %q -> %q\n", current, newPrefix)
+		for _, w := range scanStaleRefs(c.config.RepoDir, tokens) {
+			fmt.Printf("warning: %s\n", w)
+		}
+		return nil
+	}
+
+	if err := applyRenames(renames); err != nil {
+		return err
+	}
+	if err := replaceTokensInModules(c.config.RepoDir, tokens); err != nil {
+		return err
+	}
+	if err := updateShellPrefixes(dialects, newPrefix); err != nil {
+		return err
+	}
+
+	for _, r := range renames {
+		fmt.Printf("rename %s -> %s\n", r.oldPath, r.newPath)
+	}
+	fmt.Printf("prefix %q -> %q\n", current, newPrefix)
+	fmt.Printf("%d file(s) renamed\n", len(renames))
+	for _, w := range scanStaleRefs(c.config.RepoDir, tokens) {
+		fmt.Printf("warning: %s still references an old name\n", w)
+	}
+	listRootLeftAlone(c.config.RepoDir, current)
+	fmt.Println("run `homebase apply` to regenerate .generated/")
+	return nil
+}
+
+// listRootLeftAlone names root-level entries whose name carries the old prefix.
+// They are not module files, so the command leaves them alone and says so.
+func listRootLeftAlone(repoDir, oldPrefix string) {
+	entries, err := os.ReadDir(repoDir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), oldPrefix) {
+			fmt.Printf("left alone: %s (root-level, not a module file)\n", e.Name())
+		}
+	}
+}
+
+// scanStaleRefs reports files that still contain an old-prefix token but are not
+// edited by the command: repo-root regular files and module files nested in
+// subdirectories. Immediate module files are excluded because
+// replaceTokensInModules rewrites them, so they are not stale. Paths with a
+// .git, .generated or dot segment are skipped. Returns "path: token" lines.
+func scanStaleRefs(repoDir string, tokens map[string]string) []string {
+	var warnings []string
+	if entries, err := os.ReadDir(repoDir); err == nil {
+		for _, e := range entries {
+			if !e.IsDir() {
+				warnings = append(warnings, scanFileForTokens(filepath.Join(repoDir, e.Name()), tokens)...)
+			}
+		}
+	}
+	for _, module := range moduleDirs(repoDir) {
+		moduleDir := filepath.Join(repoDir, module)
+		filepath.WalkDir(moduleDir, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return nil
+			}
+			if d.IsDir() {
+				if p != moduleDir {
+					name := d.Name()
+					if name == ".git" || name == ".generated" || strings.HasPrefix(name, ".") {
+						return fs.SkipDir
+					}
+				}
+				return nil
+			}
+			if filepath.Dir(p) == moduleDir {
+				return nil // immediate file: rewritten, not stale
+			}
+			warnings = append(warnings, scanFileForTokens(p, tokens)...)
+			return nil
+		})
+	}
+	sort.Strings(warnings)
+	return warnings
+}
+
+// scanFileForTokens returns "path: token" for each token present in the file.
+// Binary files (a NUL byte) are skipped.
+func scanFileForTokens(path string, tokens map[string]string) []string {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	if bytes.IndexByte(data, 0) >= 0 {
+		return nil
+	}
+	text := string(data)
+	var found []string
+	for token := range tokens {
+		if containsToken(text, token) {
+			found = append(found, fmt.Sprintf("%s: %s", path, token))
+		}
+	}
+	return found
+}
+
+// containsToken reports whether token occurs in text as a whole filename token,
+// using the same boundary rule as replaceToken.
+func containsToken(text, token string) bool {
+	if token == "" {
+		return false
+	}
+	start := 0
+	for {
+		idx := strings.Index(text[start:], token)
+		if idx < 0 {
+			return false
+		}
+		matchStart := start + idx
+		matchEnd := matchStart + len(token)
+		leftOK := matchStart == 0 || !isFilenameChar(text[matchStart-1])
+		rightOK := matchEnd == len(text) || !isFilenameChar(text[matchEnd])
+		if leftOK && rightOK {
+			return true
+		}
+		start = matchEnd
+	}
 }
