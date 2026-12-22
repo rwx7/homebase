@@ -1,4 +1,4 @@
-.PHONY: install install-upx
+.PHONY: install
 
 install:
 	go install
